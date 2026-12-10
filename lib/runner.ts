@@ -1,6 +1,7 @@
 let pyWorker: Worker | null = null;
+let pyQueue: Promise<unknown> = Promise.resolve();
 
-export async function runCode(
+function executeRun(
   lang: 'python' | 'py' | 'javascript' | 'js',
   code: string,
   onStatus?: (status: string) => void
@@ -34,4 +35,22 @@ export async function runCode(
 
     worker.postMessage({ code });
   });
+}
+
+export async function runCode(
+  lang: 'python' | 'py' | 'javascript' | 'js',
+  code: string,
+  onStatus?: (status: string) => void
+): Promise<{ ok: boolean; out: string }> {
+  const isPython = lang === 'python' || lang === 'py';
+  if (!isPython) {
+    return executeRun(lang, code, onStatus);
+  }
+
+  const run = pyQueue.then(
+    () => executeRun(lang, code, onStatus),
+    () => executeRun(lang, code, onStatus)
+  );
+  pyQueue = run.catch(() => {});
+  return run;
 }

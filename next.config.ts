@@ -25,7 +25,7 @@ const nextConfig: NextConfig = {
   },
   ...(isAndroid
     ? { output: 'export' as const, trailingSlash: true }
-    : { output: 'standalone' as const }),
+    : {}),
   transpilePackages: ['motion'],
   webpack: (config, { dev, isServer, webpack }) => {
     // HMR is disabled in AI Studio via DISABLE_HMR env var.
