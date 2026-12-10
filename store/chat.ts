@@ -58,6 +58,7 @@ interface ChatState {
   editAndResend: (userMsgId: string, newText: string) => Promise<void>;
   regenerate: () => Promise<void>;
   branchFrom: (msgId: string) => Promise<void>;
+  synthesizeCouncil: (assistantMsgId: string) => Promise<void>;
 }
 
 let genToken = 0;

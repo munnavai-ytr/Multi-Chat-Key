@@ -29,27 +29,42 @@ export function getHapticsEnabled(): boolean {
   return hapticsEnabled;
 }
 
+interface CapacitorHapticsPlugin {
+  impact?: (options: { style: 'LIGHT' | 'MEDIUM' | 'HEAVY' }) => Promise<void>;
+  notification?: (options: { type: 'SUCCESS' | 'WARNING' | 'ERROR' }) => Promise<void>;
+}
+
+interface CapacitorWindow extends Window {
+  Capacitor?: {
+    isNativePlatform?: () => boolean;
+    Plugins?: {
+      Haptics?: CapacitorHapticsPlugin;
+    };
+  };
+}
+
 export async function haptic(style: HapticStyle = 'light') {
   if (!hapticsEnabled || typeof window === 'undefined') return;
 
   try {
-    // 1. Try Capacitor Haptics if running natively
-    if ((window as any).Capacitor?.isNativePlatform?.()) {
-      const { Haptics, ImpactStyle, NotificationType } = await import('@capacitor/haptics');
+    // 1. Try Capacitor Haptics runtime bridge if running natively (no bundler import)
+    const cap = (window as CapacitorWindow).Capacitor;
+    if (cap?.isNativePlatform?.() && cap.Plugins?.Haptics) {
+      const haptics = cap.Plugins.Haptics;
       if (style === 'success' || style === 'warning' || style === 'error') {
-        const typeMap = {
-          success: NotificationType.Success,
-          warning: NotificationType.Warning,
-          error: NotificationType.Error,
+        const typeMap: Record<'success' | 'warning' | 'error', 'SUCCESS' | 'WARNING' | 'ERROR'> = {
+          success: 'SUCCESS',
+          warning: 'WARNING',
+          error: 'ERROR',
         };
-        await Haptics.notification({ type: typeMap[style] });
+        await haptics.notification?.({ type: typeMap[style] });
       } else {
-        const impactMap = {
-          light: ImpactStyle.Light,
-          medium: ImpactStyle.Medium,
-          heavy: ImpactStyle.Heavy,
+        const impactMap: Record<'light' | 'medium' | 'heavy', 'LIGHT' | 'MEDIUM' | 'HEAVY'> = {
+          light: 'LIGHT',
+          medium: 'MEDIUM',
+          heavy: 'HEAVY',
         };
-        await Haptics.impact({ style: impactMap[style] });
+        await haptics.impact?.({ style: impactMap[style] });
       }
       return;
     }
