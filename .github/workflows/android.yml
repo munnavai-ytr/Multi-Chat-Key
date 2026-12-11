@@ -6,6 +6,9 @@ on:
     branches:
       - main
 
+permissions:
+  contents: read
+
 jobs:
   build-apk:
     runs-on: ubuntu-latest
@@ -19,49 +22,48 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Setup Java 17
+      - name: Setup Java 21
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '17'
+          java-version: '21'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install dependencies & Build Web App
+      - name: Setup Android SDK manually
         run: |
-          npm install
-          npm run build
+          set -e
+          SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          if [ -z "$SDK_ROOT" ]; then
+            SDK_ROOT="/usr/local/lib/android/sdk"
+          fi
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sort | tail -n 1)"
+          echo "Using sdkmanager: $SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
 
-      - name: Capacitor Setup
+      - name: Install dependencies and build web app
         run: |
-          if [ ! -d android ] && [ ! -d android-app ]; then
-            npm install @capacitor/core @capacitor/android
-            npm install -D @capacitor/cli
-            npx cap init "Multi Chat Key" "com.munnavai.multichatkey" --web-dir=dist
+          npm ci
+          npm run build:android
+
+      - name: Capacitor sync
+        run: |
+          if [ ! -d android ]; then
             npx cap add android
           fi
-          npx cap sync android || true
+          npx cap sync android
 
       - name: Build Debug APK
+        working-directory: android
         run: |
-          if [ -d "android" ]; then
-            cd android
-          elif [ -d "android-app/android" ]; then
-            cd android-app/android
-          elif [ -d "android-app" ]; then
-            cd android-app
-          else
-            echo "Android folder not found!"
-            exit 1
-          fi
           chmod +x gradlew
           ./gradlew assembleDebug --stacktrace
-          find . -name "app-debug.apk" -exec cp {} ../app-debug.apk \;
-          ls -lh ../app-debug.apk
+          ls -lh app/build/outputs/apk/debug/app-debug.apk
 
-      - name: Upload APK Artifact
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Multi-Chat-Key-APK
-          path: app-debug.apk
+          name: chatly-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
